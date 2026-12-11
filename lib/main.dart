@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 void main() {
   runApp(const MyApp());
@@ -10,146 +11,311 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Лабораторная 2. Компоновка виджетов',
+      title: 'Лабораторная 3. Вариант 6, калькулятор кубов суммы',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-      home: Scaffold(
-        // ФИО
-        appBar: AppBar(
-          title: const Text('Скажепов Александр Владимирович'),
-          backgroundColor: Colors.indigo,
-          foregroundColor: Colors.white,
-        ),
-        body: const MyHomePage(),
-      ),
+      home: const InputScreen(),
     );
   }
 }
 
-class MyHomePage extends StatelessWidget {
-  const MyHomePage({super.key});
+// Ввод данных
 
-  // Список URL картинок из поисковика
-  static const List<String> _imageUrls = [
-    'https://avatars.mds.yandex.net/i?id=eded0ecd07a073c353a29930cb1cb546_l-5244715-images-thumbs&n=13',  
-    'https://avatars.mds.yandex.net/i?id=6effdfdd1d305f9bf0b83d1a585245aa_l-5089039-images-thumbs&n=13', 
-    'https://avatars.mds.yandex.net/i?id=0b8caa3e1bc38b67cca7572517647442_l-5041987-images-thumbs&n=13',  
-    'https://avatars.mds.yandex.net/i?id=8787f6a3c1e7ff1bd2858da7c0b684412e79dde8-9065925-images-thumbs&n=13',  
-    'https://avatars.mds.yandex.net/i?id=494ff27a7ed83edc11cb3802c35b365f_l-4666607-images-thumbs&n=13',
-    'https://avatars.mds.yandex.net/i?id=1b46bf9d94053867c856b7feb49fd0b1_l-3689421-images-thumbs&n=13',   
-  ];
-
-  // Подписи под картинками
-  static const List<String> _captions = [
-    'Картинка 1',
-    'Картинка 2',
-    'Картинка 3',
-    'Картинка 4',
-    'Картинка 5',
-    'Картинка 6',
-  ];
+class InputScreen extends StatefulWidget {
+  const InputScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return const SingleChildScrollView(
-      child: Padding(
-        padding: EdgeInsets.all(16.0),
-        child: MyWrap(),
-      ),
-    );
-  }
+  State<InputScreen> createState() => _InputScreenState();
 }
 
-// Виджет Wrap
-class MyWrap extends StatelessWidget {
-  const MyWrap({super.key});
+class _InputScreenState extends State<InputScreen> {
+  // Ключ формы
+  final _formKey = GlobalKey<FormState>();
+
+  // Контроллеры для чтения значений из полей ввода
+  final _aController = TextEditingController();
+  final _bController = TextEditingController();
+
+  // Согласие на обработку данных
+  bool _agreed = false;
 
   @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 16.0,    // горизонтальный отступ
-      runSpacing: 16.0, // вертикальный отступ 
-      alignment: WrapAlignment.center, // выравнивание элементов по горизонтали
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: List.generate(6, (index) {
-        return MyImageCard(
-          imageUrl: MyHomePage._imageUrls[index],
-          caption: MyHomePage._captions[index],
-          index: index,
+  void dispose() {
+    _aController.dispose();
+    _bController.dispose();
+    super.dispose();
+  }
+
+  // Валидатор числового поля, поле не пустое и содержит число
+  String? _validateNumber(String? value, String fieldName) {
+    if (value == null || value.trim().isEmpty) {
+      return 'Введите $fieldName';
+    }
+    final num = double.tryParse(value.trim().replaceAll(',', '.'));
+    if (num == null) {
+      return '$fieldName должно быть числом';
+    }
+    return null; 
+  }
+
+  void _submit() {
+    // validate() проверяет все валидаторы формы и показывает ошибки
+    if (_formKey.currentState!.validate()) {
+      if (!_agreed) {
+        // Валидация чек-бокса
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Подтвердите согласие на обработку данных'),
+            backgroundColor: Colors.red,
+          ),
         );
-      }),
+        return;
+      }
+
+      // Чтение данных из полей через контроллеры
+      final a = double.parse(_aController.text.trim().replaceAll(',', '.'));
+      final b = double.parse(_bController.text.trim().replaceAll(',', '.'));
+
+      // Переход на второй экран
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ResultScreen(a: a, b: b),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // ФИО
+      appBar: AppBar(
+        title: const Text('Скажепов Александр Владимирович', style: TextStyle(fontSize: 21)),
+        centerTitle: true,
+        backgroundColor: Colors.deepPurple,
+        foregroundColor: Colors.white,        
+      ),
+      body: Form(
+        key: _formKey,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Калькулятор кубов суммы',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                '(a + b)³ = a³ + 3a²b + 3ab² + b³',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 16, color: Colors.deepPurple),
+              ),
+              const SizedBox(height: 24),
+
+              // Поле «Число a» — числовой формат ввода
+              TextFormField(
+                controller: _aController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                      RegExp(r'^[-]?[0-9]*[.,]?[0-9]*')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Число a',
+                  hintText: 'Например: 2',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.looks_one_outlined),
+                ),
+                validator: (value) => _validateNumber(value, 'число a'),
+              ),
+              const SizedBox(height: 16),
+
+              // Поле «Число b» — числовой формат ввода
+              TextFormField(
+                controller: _bController,
+                keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(
+                      RegExp(r'^[-]?[0-9]*[.,]?[0-9]*')),
+                ],
+                decoration: const InputDecoration(
+                  labelText: 'Число b',
+                  hintText: 'Например: 3',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.looks_two_outlined),
+                ),
+                validator: (value) => _validateNumber(value, 'число b'),
+              ),
+              const SizedBox(height: 16),
+
+              // Чек-бокс согласия на обработку данных
+              CheckboxListTile(
+                value: _agreed,
+                onChanged: (value) => setState(() => _agreed = value!),
+                title: const Text('Согласен(а) на обработку данных'),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
+              const SizedBox(height: 16),
+
+              // Рассчитать
+              FilledButton.icon(
+                onPressed: _submit,
+                icon: const Icon(Icons.calculate),
+                label: const Text('Рассчитать', style: TextStyle(fontSize: 18)),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
 
-// Контейнер с картинкой из интернета
-class MyImageCard extends StatelessWidget {
-  final String imageUrl;
-  final String caption;
-  final int index;
+// Результат
 
-  const MyImageCard({
-    super.key,
-    required this.imageUrl,
-    required this.caption,
-    required this.index,
-  });
+class ResultScreen extends StatelessWidget {
+  // Параметры, переданные с первого экрана через Navigator.push
+  final double a;
+  final double b;
+
+  const ResultScreen({super.key, required this.a, required this.b});
+
+  // Убираем лишние нули (2.0 -> 2, 3.5 -> 3.5)
+  String _fmt(double v) {
+    final s = v.toStringAsFixed(4);
+    final trimmed =
+        s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
+    return trimmed;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final palette = [
-      Colors.indigo.shade100,
-      Colors.teal.shade100,
-      Colors.amber.shade100,
-      Colors.pink.shade100,
-      Colors.green.shade100,
-      Colors.deepOrange.shade100,
-    ];
+    // Расчёты на втором экране
+    final double cubeOfSum = (a + b) * (a + b) * (a + b); // (a+b)^3
+    final double a3 = a * a * a;        // a^3
+    final double b3 = b * b * b;        // b^3
+    final double term1 = 3 * a * a * b; // 3*a^2*b
+    final double term2 = 3 * a * b * b; // 3*a*b^2
 
-    return Container(
-      width: 140,
-      height: 180,
-      padding: const EdgeInsets.all(8.0),
-      decoration: BoxDecoration(
-        color: palette[index % palette.length],
-        borderRadius: BorderRadius.circular(12.0),
-        border: Border.all(color: Colors.indigo.shade200, width: 2),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Результат расчёта'),
+        centerTitle: true,
+        backgroundColor: Colors.deepPurple,
+        foregroundColor: Colors.white,
+        // Кнопка назад автоматически закрывает экран 
+        leading: const BackButton(),
       ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          // Картинка из интернета
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8.0),
-            child: Image.network(
-              imageUrl,
-              width: 120,
-              height: 100,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, loadingProgress) {
-                if (loadingProgress == null) return child;
-                return const SizedBox(
-                  width: 120,
-                  height: 100,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              },
-              errorBuilder: (context, error, stackTrace) => const SizedBox(
-                width: 120,
-                height: 100,
-                child: Icon(Icons.broken_image, size: 48, color: Colors.grey),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _rowCard('Число a', _fmt(a)),
+              _rowCard('Число b', _fmt(b)),
+              _rowCard('Сумма (a + b)', _fmt(a + b)),
+              const SizedBox(height: 10),
+              Card(
+                color: Colors.deepPurple.shade50,
+                elevation: 3,
+                child: Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '(a + b)³ = a³ + 3a²b + 3ab² + b³',
+                        style: TextStyle(
+                          fontSize: 20,
+                          color: Colors.deepPurple.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text('a³ = ${_fmt(a3)}'),
+                      Text('3a²b = ${_fmt(term1)}'),
+                      Text('3ab² = ${_fmt(term2)}'),
+                      Text('b³ = ${_fmt(b3)}'),
+                      const Divider(height: 20),
+                      Text(
+                        'Проверка: сумма слагаемых = ${_fmt(a3 + term1 + term2 + b3)}',
+                      ),
+                    ],
+                  ),
+                ),
               ),
+              const SizedBox(height: 16),
+              Card(
+                color: Colors.deepPurple,
+                elevation: 5,
+                child: Padding(
+                  padding: const EdgeInsets.all(20.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [                                            
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '(a + b)³ =',
+                            style: TextStyle(color: Colors.white, fontSize: 16),
+                          ),
+                          Text(
+                            _fmt(cubeOfSum),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 34,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  // Возврат на первый экран
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const Text('Вернуться к вводу данных'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _rowCard(String label, String value) {
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 16)),
+            Text(
+              value,
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-          ),
-          const SizedBox(height: 8.0),
-          Text(
-            caption,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
