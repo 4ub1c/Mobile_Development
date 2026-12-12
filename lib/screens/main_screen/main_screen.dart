@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-
+import '../../data/calculation_record.dart';
+import '../../utils/date_formatter.dart';
+import '../history_screen/history_screen_provider.dart';
 import 'cubit/main_screen_cubit.dart';
 import 'cubit/main_screen_state.dart';
 
@@ -13,11 +15,12 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _aController = TextEditingController();
-  final _bController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _aController = TextEditingController();
+  final TextEditingController _bController = TextEditingController();
 
   bool _agreed = false;
+  bool _preferencesLoaded = false;
 
   @override
   void dispose() {
@@ -31,15 +34,24 @@ class _MainScreenState extends State<MainScreen> {
       return 'Введите $fieldName';
     }
 
-    final number = double.tryParse(value.trim().replaceAll(',', '.'));
+    final double? number =
+        double.tryParse(value.trim().replaceAll(',', '.'));
+
     if (number == null || !number.isFinite) {
-      return '$fieldName должно быть конечным числом';
+      return '$fieldName должно быть числом';
     }
 
     return null;
   }
 
-  void _submit() {
+  String _formatNumber(double value) {
+    final String fixed = value.toStringAsFixed(4);
+    return fixed
+        .replaceAll(RegExp(r'0+$'), '')
+        .replaceAll(RegExp(r'\.$'), '');
+  }
+
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
       return;
     }
@@ -61,44 +73,96 @@ class _MainScreenState extends State<MainScreen> {
 
     FocusScope.of(context).unfocus();
 
-    // Передаем исходные числа в Cubit
-    context.read<MainScreenCubit>().calculate(a: a, b: b);
+    await context.read<MainScreenCubit>().calculateAndSave(a: a, b: b);
   }
 
-  String _fmt(double value) {
-    final String fixed = value.toStringAsFixed(4);
-    return fixed
-        .replaceAll(RegExp(r'0+$'), '')
-        .replaceAll(RegExp(r'\.$'), '');
+  Future<void> _changeAgreement(bool value) async {
+    setState(() {
+      _agreed = value;
+    });
+
+    try {
+      await context.read<MainScreenCubit>().saveAgreement(value);
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Не удалось сохранить настройку: $error')),
+      );
+    }
+  }
+
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => const HistoryScreenProvider(),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<MainScreenCubit, MainScreenState>(
+    return BlocConsumer<MainScreenCubit, MainScreenState>(
+      listener: (context, state) {
+        if (state is MainScreenInputState) {
+          if (!_preferencesLoaded) {
+            if (state.lastA != null) {
+              _aController.text = _formatNumber(state.lastA!);
+            }
+            if (state.lastB != null) {
+              _bController.text = _formatNumber(state.lastB!);
+            }
+            _agreed = state.agreed;
+            _preferencesLoaded = true;
+            setState(() {});
+          }
+
+          if (state.errorMessage != null) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(state.errorMessage!),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        }
+      },
       builder: (context, state) {
-        final bool isResult = state is MainScreenResultState;
+        String appBarTitle = 'Скажепов Александр Владимирович';
+        if (state is MainScreenResultState) {
+          appBarTitle = 'Результат расчёта';
+        }
+
+        Widget screenBody;
+        if (state is MainScreenLoadingState) {
+          screenBody = const Center(child: CircularProgressIndicator());
+        } else if (state is MainScreenResultState) {
+          screenBody = _buildResult(state.record);
+        } else {
+          final bool isSaving = state is MainScreenSavingState;
+          screenBody = _buildInput(isSaving: isSaving);
+        }
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(
-              isResult
-                  ? 'Результат расчёта'
-                  : 'Скажепов Александр Владимирович',
-              style: TextStyle(fontSize: isResult ? 20 : 21),
-            ),
+            title: Text(appBarTitle, style: const TextStyle(fontSize: 20)),
             centerTitle: true,
             backgroundColor: Colors.deepPurple,
             foregroundColor: Colors.white,
+            leading: IconButton(
+              icon: const Icon(Icons.history),
+              tooltip: 'История расчётов',
+              onPressed: _openHistory,
+            ),
           ),
-          body: state is MainScreenResultState
-              ? _buildResult(context, state)
-              : _buildInput(),
+          body: screenBody,
         );
       },
     );
   }
 
-  Widget _buildInput() {
+  Widget _buildInput({required bool isSaving}) {
     return Form(
       key: _formKey,
       child: SingleChildScrollView(
@@ -160,20 +224,29 @@ class _MainScreenState extends State<MainScreen> {
             const SizedBox(height: 16),
             CheckboxListTile(
               value: _agreed,
-              onChanged: (value) {
-                setState(() => _agreed = value ?? false);
-              },
+              onChanged: isSaving
+                  ? null
+                  : (value) {
+                      final bool newValue = value ?? false;
+                      _changeAgreement(newValue);
+                    },
               title: const Text('Согласен(а) на обработку данных'),
               controlAffinity: ListTileControlAffinity.leading,
               contentPadding: EdgeInsets.zero,
             ),
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _submit,
-              icon: const Icon(Icons.calculate),
-              label: const Text(
-                'Рассчитать',
-                style: TextStyle(fontSize: 18),
+              onPressed: isSaving ? null : _submit,
+              icon: isSaving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.calculate),
+              label: Text(
+                isSaving ? 'Сохранение...' : 'Рассчитать',
+                style: const TextStyle(fontSize: 18),
               ),
             ),
           ],
@@ -182,20 +255,16 @@ class _MainScreenState extends State<MainScreen> {
     );
   }
 
-  Widget _buildResult(
-    BuildContext context,
-    MainScreenResultState state,
-  ) {
+  Widget _buildResult(CalculationRecord record) {
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _rowCard('Число a', _fmt(state.a)),
-            _rowCard('Число b', _fmt(state.b)),
-            _rowCard('Сумма (a + b)', _fmt(state.sum)),
+            _rowCard('Число a', _formatNumber(record.a)),
+            _rowCard('Число b', _formatNumber(record.b)),
+            _rowCard('Сумма (a + b)', _formatNumber(record.sum)),
             const SizedBox(height: 10),
             Card(
               color: Colors.deepPurple.shade50,
@@ -213,14 +282,14 @@ class _MainScreenState extends State<MainScreen> {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    Text('a³ = ${_fmt(state.a3)}'),
-                    Text('3a²b = ${_fmt(state.term1)}'),
-                    Text('3ab² = ${_fmt(state.term2)}'),
-                    Text('b³ = ${_fmt(state.b3)}'),
+                    Text('a³ = ${_formatNumber(record.a3)}'),
+                    Text('3a²b = ${_formatNumber(record.term1)}'),
+                    Text('3ab² = ${_formatNumber(record.term2)}'),
+                    Text('b³ = ${_formatNumber(record.b3)}'),
                     const Divider(height: 20),
                     Text(
                       'Проверка: сумма слагаемых = '
-                      '${_fmt(state.expansionSum)}',
+                      '${_formatNumber(record.expansionSum)}',
                     ),
                   ],
                 ),
@@ -240,13 +309,10 @@ class _MainScreenState extends State<MainScreen> {
                       children: [
                         const Text(
                           '(a + b)³ =',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                          ),
+                          style: TextStyle(color: Colors.white, fontSize: 16),
                         ),
                         Text(
-                          _fmt(state.cubeOfSum),
+                          _formatNumber(record.cubeOfSum),
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 34,
@@ -258,6 +324,11 @@ class _MainScreenState extends State<MainScreen> {
                   ],
                 ),
               ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Сохранено в истории: ${formatDateTime(record.createdAt)}',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 24),
             SizedBox(
@@ -287,10 +358,7 @@ class _MainScreenState extends State<MainScreen> {
             Text(label, style: const TextStyle(fontSize: 16)),
             Text(
               value,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
           ],
         ),

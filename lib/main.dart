@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'screens/main_screen_provider.dart';
+import 'screens/main_screen/main_screen_provider.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
 }
 
@@ -11,7 +12,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Лабораторка 4. Управление состояниями',
+      title: 'Лабораторка 5. Хранение данных',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
