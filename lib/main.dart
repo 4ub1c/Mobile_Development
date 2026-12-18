@@ -1,102 +1,142 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:hive_flutter/hive_flutter.dart';
-import 'cubit/history_cubit.dart';
-import 'cubit/weather_cubit.dart';
-import 'screens/api_key_screen.dart';
-import 'screens/weather_screen.dart';
-import 'services/weather_api_service.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-
-  await Hive.initFlutter();
-  final weatherHistoryBox = await Hive.openBox<Map>('weather_pressure_history');
-  final calculationHistoryBox =
-      await Hive.openBox<Map>('pressure_conversion_history');
-
-  runApp(
-    WeatherApp(
-      weatherHistoryBox: weatherHistoryBox,
-      calculationHistoryBox: calculationHistoryBox,
-    ),
-  );
+void main() {
+  runApp(const MyApp());
 }
 
-class WeatherApp extends StatefulWidget {
-  const WeatherApp({
-    super.key,
-    required this.weatherHistoryBox,
-    required this.calculationHistoryBox,
-  });
-
-  final Box<Map> weatherHistoryBox;
-  final Box<Map> calculationHistoryBox;
-
-  @override
-  State<WeatherApp> createState() => _WeatherAppState();
-}
-
-class _WeatherAppState extends State<WeatherApp> {
-  String? _apiKey;
-
-  void _acceptApiKey(String apiKey) {
-    setState(() => _apiKey = apiKey);
-  }
-
-  void _changeApiKey() {
-    setState(() => _apiKey = null);
-  }
+class MyApp extends StatelessWidget {
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF2878A8),
-    );
-
-    final Widget home;
-    if (_apiKey == null) {
-      home = ApiKeyScreen(onContinue: _acceptApiKey);
-    } else {
-      home = MultiBlocProvider(
-        providers: [
-          BlocProvider<WeatherCubit>(
-            create: (_) => WeatherCubit(
-              WeatherApiService(apiKey: _apiKey!),
-              widget.weatherHistoryBox,
-            ),
-          ),
-          BlocProvider<HistoryCubit>(
-            create: (_) => HistoryCubit(
-              widget.weatherHistoryBox,
-              widget.calculationHistoryBox,
-            ),
-          ),
-        ],
-        child: WeatherScreen(onChangeApiKey: _changeApiKey),
-      );
-    }
-
     return MaterialApp(
-      key: ValueKey<bool>(_apiKey == null),
-      title: 'Лабораторка 7. Погода и атмосферное давление',
+      title: 'Лабораторная 2. Компоновка виджетов',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
         useMaterial3: true,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: const Color(0xFFF5F8FA),
-        appBarTheme: const AppBarTheme(centerTitle: false),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(14),
-            borderSide: const BorderSide(color: Color(0xFFD8E1E8)),
-          ),
-        ),
       ),
-      home: home,
+      home: Scaffold(
+        // AppBar с указанием своего ФИО 
+        appBar: AppBar(
+          title: const Text('Скажепов Александр Владимирович'),
+          centerTitle: true,
+          backgroundColor: Colors.indigo,
+          foregroundColor: Colors.white,
+        ),
+        body: const MyHomePage(),
+      ),
+    );
+  }
+}
+
+class MyHomePage extends StatelessWidget {
+  const MyHomePage({super.key});
+
+  static const List<String> _imagePaths = [
+    'assets/images/pixelart1.jpg', 
+    'assets/images/pixelart2.jpg', 
+    'assets/images/pixelart3.jpg', 
+    'assets/images/pixelart4.jpg', 
+    'assets/images/pixelart5.jpg', 
+    'assets/images/pixelart6.jpg', 
+  ];
+
+  // Подписи под картинками
+  static const List<String> _captions = [
+    'Картинка 1',
+    'Картинка 2',
+    'Картинка 3',
+    'Картинка 4',
+    'Картинка 5',
+    'Картинка 6',
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return const SingleChildScrollView(
+      child: Padding(
+        padding: EdgeInsets.all(16.0),
+        child: MyWrap(),
+      ),
+    );
+  }
+}
+
+// Виджет Wrap раскладывает контейнеры строками
+class MyWrap extends StatelessWidget {
+  const MyWrap({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 16.0,    // горизонтальный отступ между контейнерами
+      runSpacing: 16.0, // вертикальный отступ между строками Wrap
+      alignment: WrapAlignment.center, // выравнивание элементов по горизонтали
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: List.generate(6, (index) {
+        return MyImageCard(
+          imagePath: MyHomePage._imagePaths[index],
+          caption: MyHomePage._captions[index],
+          index: index,
+        );
+      }),
+    );
+  }
+}
+
+class MyImageCard extends StatelessWidget {
+  final String imagePath;
+  final String caption;
+  final int index;
+
+  const MyImageCard({
+    super.key,
+    required this.imagePath,
+    required this.caption,
+    required this.index,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = [
+      Colors.indigo.shade100,
+      Colors.teal.shade100,
+      Colors.amber.shade100,
+      Colors.pink.shade100,
+      Colors.green.shade100,
+      Colors.deepOrange.shade100,
+    ];
+
+    return Container(
+      width: 140,
+      height: 180,
+      // Отступ внутри контейнера
+      padding: const EdgeInsets.all(8.0),
+      decoration: BoxDecoration(
+        color: palette[index % palette.length],
+        borderRadius: BorderRadius.circular(12.0),
+        border: Border.all(color: Colors.indigo.shade200, width: 2),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8.0),
+            child: Image.asset(
+              imagePath,
+              width: 120,
+              height: 100,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(height: 8.0),
+          Text(
+            caption,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          ),
+        ],
+      ),
     );
   }
 }
